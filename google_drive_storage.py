@@ -55,7 +55,7 @@ def _buscar(srv, padre, nombre, tipo=None):
     if tipo:
         filtro += f" and mimeType = '{tipo}'"
     r = srv.files().list(q=filtro, fields="nextPageToken,files(id,name,mimeType)",
-                         page_size=100).execute()
+                         pageSize=100).execute()
     return next((item for item in r.get("files", []) if item["name"] == nombre), None)
 
 
@@ -118,7 +118,7 @@ def _listar_hijos(srv, padre):
     while True:
         resp = srv.files().list(q=f"'{_escape(padre)}' in parents and trashed = false",
                                 fields="nextPageToken,files(id,name,mimeType,size)",
-                                page_size=1000, page_token=token).execute()
+                                pageSize=1000, pageToken=token).execute()
         yield from resp.get("files", [])
         token = resp.get("nextPageToken")
         if not token:
