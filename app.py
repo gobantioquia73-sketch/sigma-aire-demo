@@ -1324,13 +1324,30 @@ elif menu == "Indicadores de cumplimiento":
                         ]).sum()
                     )
 
+                # El indicador se calcula desde el cronograma y los JSON
+                # persistidos en Drive, no desde el Excel de respuestas.
+                from indicador_cumplimiento import calcular_cumplimiento
+                from datetime import date
+                anio_indicador = int(anio) if anio != "Todos" else date.today().year
+                try:
+                    cumplimiento = calcular_cumplimiento(base, anio_indicador, sede)
+                    valor_cumplimiento = (
+                        f"{cumplimiento['porcentaje']:.1f}%"
+                        if cumplimiento['porcentaje'] is not None
+                        else "Sin fechas"
+                    )
+                except Exception as error_cumplimiento:
+                    cumplimiento = None
+                    valor_cumplimiento = "No disponible"
+                    st.warning(f"No se pudo calcular el cumplimiento del cronograma: {error_cumplimiento}")
+
                 st.subheader("Resultados generales")
 
                 m1, m2, m3, m4 = st.columns(4)
 
                 m1.metric("Mantenimientos ejecutados", total)
                 m2.metric("Equipos intervenidos", equipos)
-                m3.metric("Cumplimiento anual", "Pendiente")
+                m3.metric(f"Cumplimiento {anio_indicador}", valor_cumplimiento)
                 m4.metric(
                     "Respuestas desfavorables",
                     novedades if novedades is not None else "Sin datos"
@@ -1365,11 +1382,31 @@ elif menu == "Indicadores de cumplimiento":
                     )
 
                 st.subheader("Cumplimiento del cronograma")
-                st.info(
-                    "El porcentaje de cumplimiento se activará "
-                    "cuando se vinculen las actividades programadas "
-                    "con las intervenciones ejecutadas."
-                )
+                if cumplimiento:
+                    corte = cumplimiento["corte"].strftime("%d/%m/%Y")
+                    st.caption(
+                        f"Año {anio_indicador} · Fecha de corte: {corte}. "
+                        "Porcentaje = ejecuciones vinculadas / actividades programadas "
+                        "hasta la fecha de corte × 100. Cuenta cada ejecución una vez "
+                        "por actividad y limita los ejecutados a los programados. "
+                        "Mide cobertura, no puntualidad ni conformidad técnica."
+                    )
+                    p1, p2, p3 = st.columns(3)
+                    p1.metric("Actividades programadas", cumplimiento["programados"])
+                    p2.metric("Actividades ejecutadas", cumplimiento["ejecutados"])
+                    p3.metric("Actividades pendientes", max(0, cumplimiento["programados"] - cumplimiento["ejecutados"]))
+                    if cumplimiento["porcentaje"] is not None:
+                        st.progress(cumplimiento["porcentaje"] / 100)
+                        st.metric("Cumplimiento de ejecución", f"{cumplimiento['porcentaje']:.1f}%")
+                    else:
+                        st.info("No hay actividades con vencimiento verificable en este periodo. Revisa Fecha programada y Periodicidad en Cronograma.xlsx.")
+                    for aviso in cumplimiento["advertencias"]:
+                        st.warning(aviso)
+                    if cumplimiento["detalle"]:
+                        with st.expander("Detalle por equipo y actividad", expanded=True):
+                            st.dataframe(pd.DataFrame(cumplimiento["detalle"]), use_container_width=True, hide_index=True)
+                    if anio == "Todos":
+                        st.caption("Selecciona un año específico para consultar su cumplimiento; con 'Todos' se muestra el año actual.")
 
                 st.subheader("Registros utilizados")
                 st.dataframe(
@@ -1382,5 +1419,5 @@ elif menu == "Indicadores de cumplimiento":
 
         except Exception as error:
             st.error(
-                "No fue posible calcular los indicadores: {error}"
+                f"No fue posible calcular los indicadores: {error}"
             )
