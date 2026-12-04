@@ -209,7 +209,27 @@ st.caption(
 
 st.divider()
 
-st.info("Demostración con datos ficticios. Usa nombres y fotografías de prueba.")
+# ==========================================
+# ALMACENAMIENTO EN DRIVE (PRUEBA)
+# ==========================================
+# La cuenta de Gmail se autoriza mediante Streamlit Secrets.
+# Si la conexion falla, detenemos la app para evitar guardar datos
+# solo en el disco temporal de Streamlit Cloud.
+from google_drive_storage import descargar_datos
+try:
+    descargar_datos(Path(__file__).resolve().parent)
+except Exception as error_drive:
+    st.error("SIGMA-AIRE no pudo acceder a Google Drive. Por seguridad, no se permiten registros locales.")
+    st.caption(f"Detalle tecnico: {error_drive}")
+    st.stop()
+
+# Reconstruir el Excel historico a partir de los registros persistidos.
+from tecnico import sincronizar_historial
+try:
+    sincronizar_historial()
+except Exception as error_hist:
+    st.warning(f"No se pudo actualizar el Excel historico temporal: {error_hist}")
+
 
 # ==========================================
 # PÁGINAS DEL SISTEMA
@@ -786,15 +806,13 @@ elif menu == "Documentación técnica":
                             ),
                             encoding="utf-8"
                         )
+                        from google_drive_storage import subir_documento_y_indice
+                        subir_documento_y_indice(destino, archivo_registros, base)
+                        st.success("Documento registrado y guardado en Google Drive.")
 
-                        st.success(
-                            "Documento registrado correctamente."
-                        )
-
-                    except OSError as error:
-                        st.error(
-                            f"No se pudo guardar el documento: {error}"
-                        )
+                    except Exception as error:
+                        st.error(f"No se pudo confirmar el documento en Google Drive: {error}")
+                        st.warning("No consideres el documento guardado hasta confirmar la subida.")
 
         # ===================================
         # CONSULTAR DOCUMENTOS
@@ -900,8 +918,8 @@ elif menu == "Documentación técnica":
                         )
 
     st.caption(
-        "Versión local de prueba. Pendiente de conexión "
-        "con OneDrive institucional."
+        "Versión de prueba con almacenamiento Google Drive. "
+        "No usar para información institucional real sin autorización."
     )
 
 

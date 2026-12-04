@@ -610,7 +610,25 @@ def mostrar_checklist(*, independiente=False):
     if comprobante:
         identificador = comprobante["id"]
         carpeta = Path(comprobante["carpeta"])
-        st.success("Este checklist ya fue enviado.")
+        if comprobante.get("drive_ok"):
+            st.success("Mantenimiento guardado en Google Drive.")
+        else:
+            st.error("El mantenimiento NO se ha confirmado en Google Drive.")
+            st.warning("Conserva esta sesion abierta y usa Reintentar subida.")
+            st.caption(comprobante.get("error_drive", "Pendiente de subir."))
+            if st.button("Reintentar subida a Google Drive"):
+                try:
+                    archivo_pdf = carpeta / f"Informe_{identificador}.pdf"
+                    if not archivo_pdf.exists():
+                        registro = json.loads((carpeta / "registro.json").read_text(encoding="utf-8"))
+                        crear_informe_pdf(registro, archivo_pdf)
+                    from google_drive_storage import subir_mantenimiento_completo
+                    subir_mantenimiento_completo(carpeta, BASE)
+                    comprobante["drive_ok"] = True
+                    comprobante.pop("error_drive", None)
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"No se pudo sincronizar: {e}")
         st.caption(f"ID del mantenimiento: {identificador}")
         programacion = comprobante.get("programacion", {})
         proxima_fecha = programacion.get("Próxima fecha")
@@ -638,7 +656,7 @@ def mostrar_checklist(*, independiente=False):
         elif comprobante.get("error_pdf"):
             st.warning("El mantenimiento se guardó. No se pudo generar el PDF: " + comprobante["error_pdf"])
 
-        if st.button("Registrar otro mantenimiento"):
+        if st.button("Registrar otro mantenimiento", disabled=not comprobante.get("drive_ok")):
             st.session_state.pop("checklist_enviado")
             st.session_state.pop("borrador_checklist", None)
             st.rerun()
@@ -778,6 +796,17 @@ def mostrar_checklist(*, independiente=False):
                                                             temporal_pdf.replace(archivo_pdf)
                                                         except Exception as error:
                                                             comprobante["error_pdf"] = str(error)
+                                                    # La intervencion solo se confirma cuando JSON,
+                                                    # fotografias e informe han llegado a Drive.
+                                                    try:
+                                                        from google_drive_storage import subir_mantenimiento_completo
+                                                        if comprobante.get("error_pdf"):
+                                                            raise RuntimeError("No se pudo crear el informe PDF; reintenta la sincronización.")
+                                                        subir_mantenimiento_completo(carpeta, BASE)
+                                                        comprobante["drive_ok"] = True
+                                                    except Exception as error_nube:
+                                                        comprobante["drive_ok"] = False
+                                                        comprobante["error_drive"] = str(error_nube)
                                                     st.rerun()
                 else:
                     st.caption("Selecciona una sede para comenzar.")
